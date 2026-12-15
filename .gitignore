@@ -1,0 +1,13 @@
+# Site data: DB credentials, patient documents (PHI), config. NEVER commit.
+/sites/
+
+# Build caches / local junk
+/.webpack-cache/
+node_modules/
+*.bak
+*.bak-*
+*.orig
+*.swp
+*~
+.env
+*.log
