@@ -159,7 +159,8 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
     $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
     // Get details for what we guess is the primary facility.
-    $frow = $facilityService->getPrimaryBusinessEntity(["useLegacyImplementation" => true]);
+    // LOCAL: use the facility flagged as Primary Business Entity (Admin > Facilities); fall back to the legacy guess.
+    $frow = $facilityService->getPrimaryBusinessEntity() ?: $facilityService->getPrimaryBusinessEntity(["useLegacyImplementation" => true]);
 
     $patdata = getPatientData($patient_id, 'fname,mname,lname,pubpid,street,city,state,postal_code,providerID');
 
@@ -202,7 +203,14 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
     $invoice_refno = $encrow['invoice_refno'];
     ?>
     <!-- being deliberately echoed to indicate it is part of the php function generate_receipt -->
-
+    <?php
+    // LOCAL (Dr. Foley's Eye Clinic): receipt layout restored to the OpenEMR 5.0.0
+    // format the clinic used before the migration (centered clinic header, receipt
+    // date, patient name/address, plain Date/Description/Total table), plus the
+    // clinic logo, and payment lines dated with the actual payment date.
+    $receiptLogoFile = OEGlobalsBag::getInstance()->get('fileroot') . '/public/images/local/receipt-logo.png';
+    $receiptLogoUrl = OEGlobalsBag::getInstance()->get('webroot') . '/public/images/local/receipt-logo.png';
+    ?>
     <!DOCTYPE html>
     <html>
     <head>
@@ -242,268 +250,258 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
 
         </script>
         <style>
-        @media (min-width: 992px){
-            .modal-lg {
-                width: 1000px !Important;
-            }
-        }
         body {
             width: 100% !important;
+            background: #fff !important;
+            color: #000 !important;
         }
-
-        .grid-container {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            grid-gap: 20px;
-
+        .receipt {
+            max-width: 720px;
+            margin: 20px auto;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 15px;
+            color: #000;
         }
-
-        #address_left {
-        text-align: left !important;
-        padding-top: 20px;
-        padding-left: 20px;
-        }
-
-        /* The receipt's shaded cells keep the theme's text color, so the shade is
-           a light tint that reads on any theme's background (the Bootstrap
-           table-active tint). The theme's secondary color, used before, is
-           nearly black in Light and Solar, which made Total Charges and Balance
-           Due unreadable. */
-        :root {
-            --checkout-shade: rgba(0, 0, 0, 0.075);
-        }
-
-        .mini_table {
-            margin-top: 15px;
-            width: 95%;
+        .receipt-header {
             text-align: center;
+            font-weight: bold;
+            line-height: 1.35;
         }
-
-        table.mini_table>tbody>tr>th {
-            background-color: var(--checkout-shade);
-            text-align: center;
+        .receipt-logo {
+            display: block;
+            margin: 0 auto 12px auto;
+            max-height: 110px;
+            max-width: 260px;
         }
-
-        body>table.mini_table>tbody>tr>td {
-            text-align: center;
+        .receipt-generated {
+            margin-top: 18px;
         }
-
-        body>table.mini_table>tbody>tr>td {
-            border: 1px solid #fff;
+        .receipt-patient {
+            margin: 28px 0 10px 0;
+            line-height: 1.35;
         }
-
-        body>table.mini_table>tbody>tr>th {
-            border: 1px solid #93cef9;
-        }
-
-        table,
-        td,
-        th {
-            border: 1px solid #000;
-            text-align: left;
-        }
-
-        table {
-            margin-top: 30px !important;
+        table.receipt-table {
+            width: 100%;
+            margin-top: 24px;
             border-collapse: collapse;
-            width: 98%;
+            border: none;
         }
-
-        th,
-        td {
-            padding: 5px;
+        table.receipt-table th,
+        table.receipt-table td {
+            border: none !important;
+            padding: 5px 6px;
+            text-align: left;
+            vertical-align: top;
+            background: transparent !important;
+            color: #000;
         }
-
-        body > div:nth-child(2) > div:nth-child(3) > div > table > thead > tr {
-            background-color: var(--checkout-shade);
+        table.receipt-table th {
+            font-weight: bold;
         }
-
-        body > div:nth-child(3) > div:nth-child(3) > div > table > thead {
-            background-color: var(--checkout-shade);
+        table.receipt-table .num,
+        table.receipt-table td.text-right {
+            text-align: right;
+            white-space: nowrap;
         }
-
-        body > div:nth-child(3) > div:nth-child(3) > div > table:nth-child(1) > tbody > tr:nth-child(3) {
-            border: none!important;
+        table.receipt-table td.spacer {
+            height: 22px;
         }
-
-        .bg-blue {
-            background-color: var(--checkout-shade);
-        }
-
-        .fac-name {
-            background-color: var(--checkout-shade);
-            width: 99px;
-        }
-        .bg-color {
-            background-color: var(--checkout-shade);
-            padding: 2px; font-weight: 600;
-            -webkit-print-color-adjust: exact;
+        @media print {
+            #hideonprint {
+                display: none !important;
+            }
+            .receipt {
+                margin: 0 auto;
+            }
         }
         </style>
-        <title><?php echo xlt('Patient Checkout'); ?></title>
     </head>
     <body>
-    <div class="container mt-3">
-            <div class="row">
-                <div class="col-6">
-                    <?php echo text($patdata['fname']) . ' ' . text($patdata['mname']) . ' ' . text($patdata['lname']); ?><br />
-                    <?php echo text($patdata['street']) ?><br />
-                    <?php echo text($patdata['city']) . ', ' . text($patdata['state']) . ' ' . text($patdata['postal_code']); ?><br />
-                </div>
+    <div class="receipt">
+        <div class="receipt-header">
+            <?php if (is_file($receiptLogoFile)) { ?>
+                <img class="receipt-logo" src="<?php echo attr($receiptLogoUrl); ?>" alt="<?php echo attr($frow['name'] ?? ''); ?>" />
+            <?php } ?>
+            <?php
+            if (OEGlobalsBag::getInstance()->getBoolean('receipts_by_provider') && !empty($providerrow)) {
+                printProviderHeader($providerrow);
+            } else {
+                printFacilityHeader($frow);
+            }
+            ?>
+            <div class="receipt-generated">
+                <?php
+                echo xlt("Receipt Generated") . ": " . text(date('F j, Y'));
+                if ($invoice_refno) {
+                    echo "<br />" . xlt("Invoice Number") . ": " . text($invoice_refno) .
+                        " " . xlt("Service Date") . ": " . text(oeFormatShortDate($svcdate));
+                }
+                ?>
             </div>
-            <div class="">
-                <div class="">
-                    <table class="">
-                        <thead>
-                            <tr>
-                                <th><strong><?php echo xlt('Date of Service'); ?></strong></th>
-                                <th><strong><?php echo xlt('Description'); ?></strong></th>
-                                <th class='text-right'><strong><?php echo $details ? xlt('Price') : '&nbsp;'; ?></strong></th>
-                                <th class='text-right'><strong><?php echo $details ? xlt('Qty') : '&nbsp;'; ?></strong></th>
-                                <th class='text-right' ><strong><?php echo xlt('Total'); ?></strong></th>
-                            </tr>
-                        </thead>
-                        <?php
-                        $charges = 0.00;
+        </div>
 
-                        // Product sales
-                        $inres = sqlStatement(
-                            "SELECT s.sale_id, s.sale_date, s.fee, " .
-                            "s.quantity, s.drug_id, d.name " .
-                            "FROM drug_sales AS s LEFT JOIN drugs AS d ON d.drug_id = s.drug_id " .
-                            // "WHERE s.pid = '$patient_id' AND s.encounter = '$encounter' AND s.fee != 0 " .
-                            "WHERE s.pid = ? AND s.encounter = ? " .
-                            "ORDER BY s.sale_id",
-                            [$patient_id,$encounter]
-                        );
-                        while ($inrow = sqlFetchArray($inres)) {
-                            $charges += sprintf('%01.2f', $inrow['fee']);
-                            receiptDetailLine(
-                                $inrow['sale_date'],
-                                $inrow['name'],
-                                $inrow['fee'],
-                                $inrow['quantity']
-                            );
-                        }
+        <div class="receipt-patient">
+            <?php echo text(trim(preg_replace('/\s+/', ' ', ($patdata['fname'] ?? '') . ' ' . ($patdata['mname'] ?? '') . ' ' . ($patdata['lname'] ?? '')))); ?><br />
+            <?php if (!empty($patdata['street'])) { ?>
+                <?php echo text($patdata['street']); ?><br />
+            <?php } ?>
+            <?php
+            $cityLine = trim(($patdata['city'] ?? '') . (!empty($patdata['city']) && !empty($patdata['state']) ? ', ' : ' ') . ($patdata['state'] ?? '') . ' ' . ($patdata['postal_code'] ?? ''));
+            if ($cityLine !== '') {
+                echo text($cityLine) . "<br />";
+            }
+            ?>
+        </div>
 
-                        // Service and tax items
-                        $inres = sqlStatement(
-                            "SELECT * FROM billing WHERE " .
-                            "pid = ? AND encounter = ? AND " .
-                            // "code_type != 'COPAY' AND activity = 1 AND fee != 0 " .
-                            "code_type != 'COPAY' AND activity = 1 " .
-                            "ORDER BY id",
-                            [$patient_id,$encounter]
-                        );
-                        while ($inrow = sqlFetchArray($inres)) {
-                            $charges += sprintf('%01.2f', $inrow['fee']);
-                            receiptDetailLine(
-                                $svcdate,
-                                $inrow['code_text'],
-                                $inrow['fee'],
-                                (int) $inrow['units']
-                            );
-                        }
+        <table class="receipt-table">
+            <thead>
+                <tr>
+                    <th><?php echo xlt('Date'); ?></th>
+                    <th><?php echo xlt('Description'); ?></th>
+                    <th class="num"><?php echo $details ? xlt('Price') : '&nbsp;'; ?></th>
+                    <th class="num"><?php echo $details ? xlt('Qty') : '&nbsp;'; ?></th>
+                    <th class="num"><?php echo xlt('Total'); ?></th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php
+            $charges = 0.00;
 
-                        // Adjustments.
-                        $inres = sqlStatement(
-                            "SELECT " .
-                            "a.code_type, a.code, a.modifier, a.memo, a.payer_type, a.adj_amount, a.pay_amount, " .
-                            "s.payer_id, s.reference, s.check_date, s.deposit_date " .
-                            "FROM ar_activity AS a " .
-                            "LEFT JOIN ar_session AS s ON s.session_id = a.session_id WHERE " .
-                            "a.pid = ? AND a.encounter = ? AND a.deleted IS NULL AND " .
-                            "a.adj_amount != 0 " .
-                            "ORDER BY s.check_date, a.sequence_no",
-                            [$patient_id,$encounter]
-                        );
-                        while ($inrow = sqlFetchArray($inres)) {
-                            $charges -= sprintf('%01.2f', $inrow['adj_amount']);
-                            $payer = empty($inrow['payer_type']) ? 'Pt' : ('Ins' . $inrow['payer_type']);
-                            receiptDetailLine(
-                                $svcdate,
-                                $payer . ' ' . $inrow['memo'],
-                                0 - $inrow['adj_amount'],
-                                1
-                            );
-                        }
-                        ?>
-                        <tr style="border:none !important">
-                            <td style="border:0px solid red !important"><?php echo text(oeFormatShortDate($svcdispdate ?? '')); ?></td>
-                            <td class='text-right' style="border:none !important">&nbsp;</td>
-                            <td class='text-right' style="border:none !important">&nbsp;</td>
-                            <td class='text-right bg-blue' style="border: 1px solid;"><b><?php echo xlt('Total Charges'); ?></b></td>
+            // Product sales
+            $inres = sqlStatement(
+                "SELECT s.sale_id, s.sale_date, s.fee, " .
+                "s.quantity, s.drug_id, d.name " .
+                "FROM drug_sales AS s LEFT JOIN drugs AS d ON d.drug_id = s.drug_id " .
+                "WHERE s.pid = ? AND s.encounter = ? " .
+                "ORDER BY s.sale_id",
+                [$patient_id,$encounter]
+            );
+            while ($inrow = sqlFetchArray($inres)) {
+                $charges += sprintf('%01.2f', $inrow['fee']);
+                receiptDetailLine(
+                    $inrow['sale_date'],
+                    $inrow['name'],
+                    $inrow['fee'],
+                    $inrow['quantity']
+                );
+            }
 
-                            <td class='text-right bg-blue' style="border: 1px solid;"><?php echo text(oeFormatMoney($charges, true)) ?></td>
-                        </tr>
-                        <tr>
-                            <td colspan='5'>&nbsp;</td>
-                        </tr>
-                        <?php
-                        // Get co-pays.
-                        $inres = sqlStatement(
-                            "SELECT fee, code_text FROM billing WHERE " .
-                            "pid = ? AND encounter = ?  AND " .
-                            "code_type = 'COPAY' AND activity = 1 AND fee != 0 " .
-                            "ORDER BY id",
-                            [$patient_id,$encounter]
-                        );
-                        while ($inrow = sqlFetchArray($inres)) {
-                            $charges += sprintf('%01.2f', $inrow['fee']);
-                            receiptPaymentLine($svcdate, 0 - $inrow['fee'], $inrow['code_text']);
-                        }
-                        // Get other payments.
-                        $inres = sqlStatement(
-                            "SELECT " .
-                            "a.code_type, a.code, a.modifier, a.memo, a.payer_type, a.adj_amount, a.pay_amount, " .
-                            "s.payer_id, s.reference, s.check_date, s.deposit_date " .
-                            "FROM ar_activity AS a " .
-                            "LEFT JOIN ar_session AS s ON s.session_id = a.session_id WHERE " .
-                            "a.pid = ? AND a.encounter = ? AND a.deleted IS NULL AND " .
-                            "a.pay_amount != 0 " .
-                            "ORDER BY s.check_date, a.sequence_no",
-                            [$patient_id,$encounter]
-                        );
-                        while ($inrow = sqlFetchArray($inres)) {
-                            $payer = empty($inrow['payer_type']) ? 'Pt' : ('Ins' . $inrow['payer_type']);
-                            $charges -= sprintf('%01.2f', $inrow['pay_amount']);
-                            receiptPaymentLine(
-                                $svcdate,
-                                $inrow['pay_amount'],
-                                $payer . ' ' . $inrow['reference']
-                            );
-                        }
-                        ?>
-                        <tr>
-                            <td colspan='5'>&nbsp;</td>
-                        </tr>
-                        <tr>
-                            <td style="border:none !important">&nbsp;</td>
-                            <td style="border:none !important">&nbsp;</td>
-                            <td style="border:none !important">&nbsp;</td>
-                            <td class="font-weight-bold text-right bg-blue" style="border: 1px solid;"><?php echo xlt('Balance Due'); ?></td>
-                            <td class='text-right bg-blue' style="border: 1px solid;"><?php echo text(oeFormatMoney($charges, true)) ?></td>
-                        </tr>
-                    </table>
-                </div>
+            // Service and tax items
+            $inres = sqlStatement(
+                "SELECT * FROM billing WHERE " .
+                "pid = ? AND encounter = ? AND " .
+                "code_type != 'COPAY' AND activity = 1 " .
+                "ORDER BY id",
+                [$patient_id,$encounter]
+            );
+            while ($inrow = sqlFetchArray($inres)) {
+                $charges += sprintf('%01.2f', $inrow['fee']);
+                receiptDetailLine(
+                    $svcdate,
+                    $inrow['code_text'],
+                    $inrow['fee'],
+                    (int) $inrow['units']
+                );
+            }
+
+            // Adjustments.
+            $inres = sqlStatement(
+                "SELECT " .
+                "a.code_type, a.code, a.modifier, a.memo, a.payer_type, a.adj_amount, a.pay_amount, " .
+                "s.payer_id, s.reference, s.check_date, s.deposit_date " .
+                "FROM ar_activity AS a " .
+                "LEFT JOIN ar_session AS s ON s.session_id = a.session_id WHERE " .
+                "a.pid = ? AND a.encounter = ? AND a.deleted IS NULL AND " .
+                "a.adj_amount != 0 " .
+                "ORDER BY s.check_date, a.sequence_no",
+                [$patient_id,$encounter]
+            );
+            while ($inrow = sqlFetchArray($inres)) {
+                $charges -= sprintf('%01.2f', $inrow['adj_amount']);
+                $payer = empty($inrow['payer_type']) ? 'Pt' : ('Ins' . $inrow['payer_type']);
+                receiptDetailLine(
+                    $svcdate,
+                    $payer . ' ' . $inrow['memo'],
+                    0 - $inrow['adj_amount'],
+                    1
+                );
+            }
+            ?>
+                <tr><td colspan="5" class="spacer">&nbsp;</td></tr>
+                <tr>
+                    <td>&nbsp;</td>
+                    <td><b><?php echo xlt('Total Charges'); ?></b></td>
+                    <td colspan="2">&nbsp;</td>
+                    <td class="num"><?php echo text(oeFormatMoney($charges, true)) ?></td>
+                </tr>
+                <tr><td colspan="5" class="spacer">&nbsp;</td></tr>
+            <?php
+            // Get co-pays.
+            $inres = sqlStatement(
+                "SELECT fee, code_text FROM billing WHERE " .
+                "pid = ? AND encounter = ?  AND " .
+                "code_type = 'COPAY' AND activity = 1 AND fee != 0 " .
+                "ORDER BY id",
+                [$patient_id,$encounter]
+            );
+            while ($inrow = sqlFetchArray($inres)) {
+                $charges += sprintf('%01.2f', $inrow['fee']);
+                receiptPaymentLine($svcdate, 0 - $inrow['fee'], $inrow['code_text']);
+            }
+            // Get other payments.
+            $inres = sqlStatement(
+                "SELECT " .
+                "a.code_type, a.code, a.modifier, a.memo, a.payer_type, a.adj_amount, a.pay_amount, a.post_time, " .
+                "s.payer_id, s.reference, s.check_date, s.deposit_date " .
+                "FROM ar_activity AS a " .
+                "LEFT JOIN ar_session AS s ON s.session_id = a.session_id WHERE " .
+                "a.pid = ? AND a.encounter = ? AND a.deleted IS NULL AND " .
+                "a.pay_amount != 0 " .
+                "ORDER BY s.check_date, a.sequence_no",
+                [$patient_id,$encounter]
+            );
+            while ($inrow = sqlFetchArray($inres)) {
+                $payer = empty($inrow['payer_type']) ? 'Pt' : ('Ins' . $inrow['payer_type']);
+                $charges -= sprintf('%01.2f', $inrow['pay_amount']);
+                // LOCAL: show the actual payment date (payment session date, else the
+                // posting date), not the encounter's service date.
+                $paydate = $svcdate;
+                if (!empty($inrow['check_date']) && $inrow['check_date'] !== '0000-00-00') {
+                    $paydate = substr((string) $inrow['check_date'], 0, 10);
+                } elseif (!empty($inrow['post_time']) && !str_starts_with((string) $inrow['post_time'], '0000-00-00')) {
+                    $paydate = substr((string) $inrow['post_time'], 0, 10);
+                }
+                receiptPaymentLine(
+                    $paydate,
+                    $inrow['pay_amount'],
+                    $payer . ' ' . $inrow['reference']
+                );
+            }
+            ?>
+                <tr><td colspan="5" class="spacer">&nbsp;</td></tr>
+                <tr>
+                    <td>&nbsp;</td>
+                    <td><b><?php echo xlt('Balance Due'); ?></b></td>
+                    <td colspan="2">&nbsp;</td>
+                    <td class="num"><?php echo text(oeFormatMoney($charges, true)) ?></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="mt-4 mb-5" id="hideonprint">
+            <div class="btn-group" role="group">
+                <button class="btn btn-primary btn-print"  id='printbutton'><?php echo xlt('Print'); ?></button>
+                <?php if (AclMain::aclCheckCore('acct', 'disc')) { ?>
+                    <button class="btn btn-secondary btn-undo" onclick='return deleteme();'><?php echo xlt('Undo Checkout'); ?></button>
+                <?php } ?>
+                <?php if ($details) { ?>
+                    <button class="btn btn-secondary btn-hide" onclick="top.restoreSession(); window.location.href = 'pos_checkout.php?details=0&ptid=<?php echo attr_url($patient_id); ?>&enc=<?php echo attr_url($encounter); ?>'"><?php echo xlt('Hide Details'); ?></button>
+                <?php } else { ?>
+                    <button class="btn btn-secondary btn-show" onclick="top.restoreSession(); window.location.href = 'pos_checkout.php?details=1&ptid=<?php echo attr_url($patient_id); ?>&enc=<?php echo attr_url($encounter); ?>'"><?php echo xlt('Show Details'); ?></button>
+                <?php } ?>
             </div>
-            <br />
-            <div class="row">
-                <div class="col-sm-12 mb-5" id="hideonprint">
-                    <div class="btn-group" role="group">
-                        <button class="btn btn-primary btn-print"  id='printbutton'><?php echo xlt('Print'); ?></button>
-                        <?php if (AclMain::aclCheckCore('acct', 'disc')) { ?>
-                            <button class="btn btn-secondary btn-undo" onclick='return deleteme();'><?php echo xlt('Undo Checkout'); ?></button>
-                        <?php } ?>
-                        <?php if ($details) { ?>
-                            <button class="btn btn-secondary btn-hide" onclick="top.restoreSession(); window.location.href = 'pos_checkout.php?details=0&ptid=<?php echo attr_url($patient_id); ?>&enc=<?php echo attr_url($encounter); ?>'"><?php echo xlt('Hide Details'); ?></button>
-                        <?php } else { ?>
-                            <button class="btn btn-secondary btn-show" onclick="top.restoreSession(); window.location.href = 'pos_checkout.php?details=1&ptid=<?php echo attr_url($patient_id); ?>&enc=<?php echo attr_url($encounter); ?>'"><?php echo xlt('Show Details'); ?></button>
-                        <?php } ?>
-                    </div>
-                </div>
-            </div>
-        </div><!--end of receipt container div-->
+        </div>
+    </div><!--end of receipt-->
     </body>
     </html>
     <?php // echoing the closing tags for receipts
