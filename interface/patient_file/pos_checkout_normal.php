@@ -255,8 +255,10 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
             background: #fff !important;
             color: #000 !important;
         }
+        /* Header stays at its original size; everything below it (.receipt-body)
+           is 50% larger (font, spacing and width) at the client's request. */
         .receipt {
-            max-width: 720px;
+            max-width: 1080px;
             margin: 20px auto;
             font-family: Arial, Helvetica, sans-serif;
             font-size: 15px;
@@ -265,7 +267,13 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
         .receipt-header {
             text-align: center;
             font-weight: bold;
+            font-size: 15px;
             line-height: 1.35;
+        }
+        .receipt-body {
+            font-size: 22.5px;
+            width: 100%;
+            margin: 0 auto;
         }
         .receipt-logo {
             display: block;
@@ -277,19 +285,21 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
             margin-top: 18px;
         }
         .receipt-patient {
-            margin: 28px 0 10px 0;
+            margin: 42px 0 15px 0;
             line-height: 1.35;
         }
         table.receipt-table {
             width: 100%;
-            margin-top: 24px;
+            margin-top: 36px;
             border-collapse: collapse;
             border: none;
+            font-size: inherit;
         }
         table.receipt-table th,
         table.receipt-table td {
             border: none !important;
-            padding: 5px 6px;
+            padding: 8px 9px;
+            font-size: inherit;
             text-align: left;
             vertical-align: top;
             background: transparent !important;
@@ -304,14 +314,17 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
             white-space: nowrap;
         }
         table.receipt-table td.spacer {
-            height: 22px;
+            height: 33px;
         }
         @media print {
             #hideonprint {
                 display: none !important;
             }
+            /* Paper is narrower than 1080px: fill the page width, keep the sizes. */
             .receipt {
                 margin: 0 auto;
+                max-width: none;
+                width: 100%;
             }
         }
         </style>
@@ -340,6 +353,7 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
             </div>
         </div>
 
+        <div class="receipt-body">
         <div class="receipt-patient">
             <?php echo text(trim(preg_replace('/\s+/', ' ', ($patdata['fname'] ?? '') . ' ' . ($patdata['mname'] ?? '') . ' ' . ($patdata['lname'] ?? '')))); ?><br />
             <?php if (!empty($patdata['street'])) { ?>
@@ -487,6 +501,7 @@ function normal_generate_receipt($patient_id, $encounter = 0): void
                 </tr>
             </tbody>
         </table>
+        </div><!--end of receipt-body-->
 
         <div class="mt-4 mb-5" id="hideonprint">
             <div class="btn-group" role="group">

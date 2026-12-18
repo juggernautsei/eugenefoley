@@ -28,14 +28,14 @@ Based on: **OpenEMR 8.5.0** (`upstream-8.5.0`)
 
 | | |
 |---|---|
-| Commit | `7fa5e41b` |
-| Date | 2026-12-15 |
+| Commit | `7fa5e41b` (layout); a follow-up commit (body 50% larger) |
+| Date | 2026-12-15; follow-up 2026-12-18 |
 | Files | `interface/patient_file/pos_checkout_normal.php` (`normal_generate_receipt()` only), `public/images/local/receipt-logo.png` (new) |
-| Why | Client request. The 8.5.0 receipt dropped the clinic header. This restores the format the clinic used on 5.0.0: the centered clinic header (from the Primary Business Entity facility), "Receipt Generated", the patient's name and address, and a plain Date / Description / Total table, with the clinic logo added. Payment lines show the **actual payment date** (`ar_session.check_date`, else `ar_activity.post_time`) instead of the service date. |
+| Why | Client request. The 8.5.0 receipt dropped the clinic header. This restores the format the clinic used on 5.0.0: the centered clinic header (from the Primary Business Entity facility), "Receipt Generated", the patient's name and address, and a plain Date / Description / Total table, with the clinic logo added. Payment lines show the **actual payment date** (`ar_session.check_date`, else `ar_activity.post_time`) instead of the service date. **2026-12-18 follow-up (client request):** everything below the header (`.receipt-body`: the patient block and the table) is 50% larger, with text 15px → 22.5px, the table 720px → 1080px wide, and spacing scaled to match. The header keeps its size, everything stays centered, and in print the receipt fills the page width. |
 | Upstream? | No. This is clinic-specific branding and layout. The payment-date fix could be offered upstream separately. |
 | Drop when | Never (local customization). |
 | Upgrade risk | **Medium.** The receipt function's HTML was rewritten, so any upstream change to `normal_generate_receipt()` will conflict. When resolving, take upstream's new logic and re-apply our layout. Check the totals against stock afterwards. |
-| Test | Test Patient (pid 8404), encounter 73479: Total Charges $126.05, payment dated 12/14/2026, Balance Due $116.05. Check both the default and the "Show Details" views, and print once. |
+| Test | Test Patient (pid 8404), encounter 73479: Total Charges $126.05, payment dated 12/14/2026, Balance Due $116.05. Check both the default and the "Show Details" views, and print once. It should fit one Letter page, with the header at normal size and the body at 1.5×. |
 
 ---
 
